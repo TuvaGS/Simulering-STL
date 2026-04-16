@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Store talls lov – jordbær og blåbær</title>
+  <style>
+    :root{
+      --bg:#eef2f7; --card:#ffffff; --text:#1f2937; --muted:#6b7280;
+      --primary:#3b82f6; --primary-dark:#2563eb; --secondary:#6b7280;
+      --good:#e7f7ec; --good-border:#86d7a1; --panel:#f6f8fc; --line:#d7dee9;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:var(--bg);color:var(--text)}
+    .container{max-width:1400px;margin:0 auto;padding:24px}
+    .card{background:var(--card);border-radius:24px;padding:26px;box-shadow:0 6px 20px rgba(15,23,42,.06);margin-bottom:22px}
+    h1{margin:0 0 16px 0;font-size:clamp(2rem,3vw,3.2rem);line-height:1.1}
+    h2{margin:0 0 18px 0;font-size:clamp(1.7rem,2.2vw,2.5rem)}
+    p.lead{font-size:1.1rem;line-height:1.5;margin:0}
+    .grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+    .grid-4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+    .grid-2{display:grid;grid-template-columns:1.2fr .8fr;gap:22px;align-items:start}
+    label{display:block;font-size:1rem;font-weight:700;margin-bottom:8px}
+    input[type="number"], textarea{width:100%;padding:14px 16px;border-radius:16px;border:2px solid #d7deea;background:#fff;font-size:1rem;font-family:inherit}
+    textarea{min-height:150px;resize:vertical;line-height:1.5}
+    .btn-row{display:flex;flex-wrap:wrap;gap:14px;margin-top:14px;margin-bottom:16px}
+    button{border:none;border-radius:16px;padding:14px 22px;font-size:1rem;cursor:pointer;color:#fff;background:var(--primary);transition:.15s ease}
+    button:hover{background:var(--primary-dark)}
+    button.secondary{background:var(--secondary)}
+    .status{background:var(--good);border:2px solid var(--good-border);border-radius:16px;padding:16px 18px;font-size:1.05rem;margin-top:8px}
+    .stat{background:var(--panel);border-radius:18px;padding:18px;min-height:108px}
+    .stat .label{font-size:1rem;font-weight:700;color:#374151;margin-bottom:8px}
+    .stat .value{font-size:1.2rem;font-weight:800}
+    canvas{width:100%;height:520px;display:block;background:#fff;border:2px solid var(--line);border-radius:18px}
+    .legend{display:flex;flex-wrap:wrap;gap:18px;margin-top:12px;font-size:.98rem}
+    .legend span{display:inline-flex;align-items:center;gap:8px}
+    .dot{width:18px;height:4px;border-radius:999px;display:inline-block}
+    .note{color:var(--muted);font-size:.95rem;margin-top:10px}
+    .answer-box{background:var(--panel);border-radius:18px;padding:18px;margin-top:14px}
+    .feedback{margin-top:14px;padding:16px 18px;border-radius:16px;background:#f3f0ff;border:2px solid #d8ccff;line-height:1.6;display:none}
+    .feedback.show{display:block}
+    @media (max-width:1100px){.grid-2{grid-template-columns:1fr}}
+    @media (max-width:900px){.grid-3,.grid-4{grid-template-columns:1fr} canvas{height:420px}}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <section class="card">
+      <h1>Store talls lov: Pose med jordbær og blåbær</h1>
+      <p class="lead">
+        Før du starter, bestemmer du hvor mange jordbær og blåbær som er i posen. Deretter skriver du inn hva du tror sannsynligheten for å trekke et jordbær er.
+        Når du trekker mange bær, kan du se hvordan andelen jordbær nærmer seg den faktiske sannsynligheten.
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>1. Sett opp posen</h2>
+      <div class="grid-3">
+        <div>
+          <label for="strawberries">Antall jordbær 🍓 i posen</label>
+          <input id="strawberries" type="number" min="0" step="1" value="7">
+        </div>
+        <div>
+          <label for="blueberries">Antall blåbær 🫐 i posen</label>
+          <input id="blueberries" type="number" min="0" step="1" value="3">
+        </div>
+        <div>
+          <label for="guess">Hva tror du sannsynligheten for jordbær er? (i %)</label>
+          <input id="guess" type="number" min="0" max="100" step="1" value="70">
+        </div>
+      </div>
+      <div class="btn-row">
+        <button id="startBtn">Lås inn svar og start</button>
+        <button id="resetBtn" class="secondary">Nullstill alt</button>
+      </div>
+      <div id="status" class="status">Velg innhold i posen og trykk på «Lås inn svar og start».</div>
+    </section>
+
+    <section class="card">
+      <h2>2. Gjør trekk</h2>
+      <div class="btn-row">
+        <button class="drawBtn" data-draws="1">Trekk 1 bær</button>
+        <button class="drawBtn" data-draws="10">Trekk 10 bær</button>
+        <button class="drawBtn" data-draws="100">Trekk 100 bær</button>
+        <button class="drawBtn" data-draws="1000">Trekk 1000 bær</button>
+      </div>
+
+      <div class="grid-4">
+        <div class="stat"><div class="label">Faktisk sannsynlighet</div><div class="value" id="actualProb">–</div></div>
+        <div class="stat"><div class="label">Din gjetning</div><div class="value" id="guessOut">–</div></div>
+        <div class="stat"><div class="label">Antall trekk</div><div class="value" id="drawCount">0</div></div>
+        <div class="stat"><div class="label">Andel jordbær</div><div class="value" id="runningShare">–</div></div>
+      </div>
+
+      <div class="grid-2" style="margin-top:18px;">
+        <div class="stat"><div class="label">Antall jordbær 🍓</div><div class="value" id="strawCount">0</div></div>
+        <div class="stat"><div class="label">Antall blåbær 🫐</div><div class="value" id="blueCount">0</div></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>3. Graf</h2>
+      <canvas id="chart" width="1200" height="520"></canvas>
+
+      <div class="legend">
+        <span><i class="dot" style="background:#ec4899"></i> Andel jordbær</span>
+        <span><i class="dot" style="background:#8b5cf6"></i> Faktisk sannsynlighet</span>
+        <span><i class="dot" style="background:#f97316"></i> Din gjetning</span>
+      </div>
+
+      <div class="note">
+        X-aksen utvider seg automatisk etter hvert som du gjør flere trekk. Dra i pilen på enden av x-aksen for å zoome inn eller ut langs x-aksen.
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>4. Hva viser simuleringen?</h2>
+      <textarea id="studentAnswer" placeholder="Skriv svaret ditt her ..."></textarea>
+      <div class="btn-row">
+        <button id="checkAnswerBtn">Sjekk svar</button>
+      </div>
+      <div class="answer-box">
+        <strong>Fasit / forklaring</strong>
+        <div id="feedbackBox" class="feedback">
+          <p><strong>Et godt svar kan være:</strong></p>
+          <p>Simuleringen viser <strong>store talls lov</strong>. Når vi gjør få trekk, kan andelen jordbær variere mye. Men når vi gjør mange trekk, vil andelen jordbær etter hvert nærme seg den <strong>faktiske sannsynligheten</strong> i posen.</p>
+          <p>Det betyr at tilfeldige variasjoner betyr mye i starten, men mindre og mindre når antall forsøk blir stort. Derfor blir resultatet i simuleringen mer stabilt jo flere trekk vi gjør.</p>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const strawberriesInput = document.getElementById("strawberries");
+    const blueberriesInput = document.getElementById("blueberries");
+    const guessInput = document.getElementById("guess");
+    const startBtn = document.getElementById("startBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const statusBox = document.getElementById("status");
+    const drawButtons = [...document.querySelectorAll(".drawBtn")];
+    const actualProbOut = document.getElementById("actualProb");
+    const guessOut = document.getElementById("guessOut");
+    const drawCountOut = document.getElementById("drawCount");
+    const runningShareOut = document.getElementById("runningShare");
+    const strawCountOut = document.getElementById("strawCount");
+    const blueCountOut = document.getElementById("blueCount");
+    const checkAnswerBtn = document.getElementById("checkAnswerBtn");
+    const feedbackBox = document.getElementById("feedbackBox");
+    const canvas = document.getElementById("chart");
+    const ctx = canvas.getContext("2d");
+
+    let started = false;
+    let actualProb = 0.7;
+    let guessProb = 0.7;
+    let history = [];
+    let drawCount = 0;
+    let strawCount = 0;
+    let blueCount = 0;
+    let fullXMax = 100;
+    let viewXMin = 1;
+    let viewXMax = 100;
+
+    let plot = null;
+    let xArrowHandle = null;
+    let draggingXAxisArrow = false;
+
+    function fmtPercent(x){
+      return (x * 100).toFixed(1) + " %";
+    }
+
+    function setStatus(text){
+      statusBox.textContent = text;
+    }
+
+    function updateOutputs(){
+      actualProbOut.textContent = fmtPercent(actualProb);
+      guessOut.textContent = fmtPercent(guessProb);
+      drawCountOut.textContent = drawCount;
+      runningShareOut.textContent = drawCount === 0 ? "–" : ((strawCount / drawCount) * 100).toFixed(1) + " %";
+      strawCountOut.textContent = strawCount;
+      blueCountOut.textContent = blueCount;
+    }
+
+    function validateSetup(){
+      const s = Number(strawberriesInput.value);
+      const b = Number(blueberriesInput.value);
+      const g = Number(guessInput.value);
+
+      if (!Number.isFinite(s) || !Number.isFinite(b) || s < 0 || b < 0 || !Number.isInteger(s) || !Number.isInteger(b)) {
+        setStatus("Skriv inn gyldige heltall for antall jordbær og blåbær.");
+        return false;
+      }
+      if (s + b <= 0) {
+        setStatus("Posen må inneholde minst ett bær.");
+        return false;
+      }
+      if (!Number.isFinite(g) || g < 0 || g > 100) {
+        setStatus("Gjetningen må være et tall mellom 0 og 100.");
+        return false;
+      }
+
+      actualProb = s / (s + b);
+      guessProb = g / 100;
+      return true;
+    }
+
+    function nextNiceXMax(n){
+      if (n <= 10) return 10;
+      if (n <= 20) return 20;
+      if (n <= 50) return 50;
+      const power = Math.pow(10, Math.floor(Math.log10(n)));
+      const scaled = n / power;
+      if (scaled <= 1) return 1 * power;
+      if (scaled <= 2) return 2 * power;
+      if (scaled <= 5) return 5 * power;
+      return 10 * power;
+    }
+
+    function startSimulation(){
+      if (!validateSetup()) return;
+      started = true;
+      history = [];
+      drawCount = 0;
+      strawCount = 0;
+      blueCount = 0;
+      fullXMax = 100;
+      viewXMin = 1;
+      viewXMax = 100;
+      updateOutputs();
+      setStatus("Simuleringen er startet. Nå kan du trekke så mange bær du vil.");
+      drawChart();
+    }
+
+    function resetAll(){
+      started = false;
+      strawberriesInput.value = 7;
+      blueberriesInput.value = 3;
+      guessInput.value = 70;
+      actualProb = 0.7;
+      guessProb = 0.7;
+      history = [];
+      drawCount = 0;
+      strawCount = 0;
+      blueCount = 0;
+      fullXMax = 100;
+      viewXMin = 1;
+      viewXMax = 100;
+      updateOutputs();
+      feedbackBox.classList.remove("show");
+      setStatus("Alt er nullstilt. Velg innhold i posen og start på nytt.");
+      drawChart();
+    }
+
+    function drawMany(n){
+      if (!started) {
+        setStatus("Start simuleringen først.");
+        return;
+      }
+
+      for (let i = 0; i < n; i++){
+        const isStraw = Math.random() < actualProb;
+        drawCount++;
+        if (isStraw) strawCount++;
+        else blueCount++;
+        history.push({ x: drawCount, y: strawCount / drawCount });
+      }
+
+      const prevFullMax = fullXMax;
+      fullXMax = Math.max(100, nextNiceXMax(drawCount));
+
+      if (viewXMax >= prevFullMax - 1) {
+        viewXMax = fullXMax;
+      } else {
+        viewXMax = Math.min(viewXMax, fullXMax);
+      }
+      viewXMin = Math.max(1, Math.min(viewXMin, viewXMax - 2));
+
+      updateOutputs();
+      setStatus("Du har gjort " + drawCount + " trekk. Dra i pilen på x-aksen for å endre visningen.");
+      drawChart();
+    }
+
+    function drawAxisArrows(m, pw, ph){
+      const xArrowTipX = m.left + pw + 14;
+      const xArrowY = m.top + ph;
+
+      ctx.fillStyle = "#111827";
+      ctx.beginPath();
+      ctx.moveTo(xArrowTipX, xArrowY);
+      ctx.lineTo(xArrowTipX - 16, xArrowY - 8);
+      ctx.lineTo(xArrowTipX - 16, xArrowY + 8);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(m.left, m.top - 14);
+      ctx.lineTo(m.left - 7, m.top + 2);
+      ctx.lineTo(m.left + 7, m.top + 2);
+      ctx.closePath();
+      ctx.fill();
+
+      xArrowHandle = {
+        x: xArrowTipX - 10,
+        y: xArrowY,
+        r: 18
+      };
+    }
+
+    function drawSolidLine(yValue, color, m, pw, yToPx){
+      const y = yToPx(yValue);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 4;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(m.left, y);
+      ctx.lineTo(m.left + pw, y);
+      ctx.stroke();
+    }
+
+    function drawCombinedDashedLine(yValue, m, pw, yToPx){
+      const y = yToPx(yValue);
+      const orangeLen = 12;
+      const purpleLen = 6;
+      let x = m.left;
+      ctx.lineWidth = 4;
+      ctx.lineCap = "butt";
+
+      while (x < m.left + pw){
+        ctx.strokeStyle = "#f97316";
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(Math.min(x + orangeLen, m.left + pw), y);
+        ctx.stroke();
+        x += orangeLen;
+
+        if (x >= m.left + pw) break;
+
+        ctx.strokeStyle = "#8b5cf6";
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(Math.min(x + purpleLen, m.left + pw), y);
+        ctx.stroke();
+        x += purpleLen;
+      }
+    }
+
+    function drawChart(){
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, w, h);
+
+      const m = {left:80, right:40, top:40, bottom:58};
+      const pw = w - m.left - m.right;
+      const ph = h - m.top - m.bottom;
+      plot = {m, pw, ph};
+
+      const xMin = viewXMin;
+      const xMax = Math.max(viewXMin + 1, viewXMax);
+      const yMin = 0;
+      const yMax = 1;
+
+      ctx.strokeStyle = "#d7dee9";
+      ctx.lineWidth = 1;
+      const xTicks = 10;
+      const yTicks = 10;
+
+      for (let i = 0; i <= xTicks; i++){
+        const x = m.left + (pw * i / xTicks);
+        ctx.beginPath();
+        ctx.moveTo(x, m.top);
+        ctx.lineTo(x, m.top + ph);
+        ctx.stroke();
+
+        const value = Math.round(xMin + (xMax - xMin) * i / xTicks);
+        ctx.fillStyle = "#4b5563";
+        ctx.font = "16px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(String(value), x, h - 20);
+      }
+
+      for (let i = 0; i <= yTicks; i++){
+        const y = m.top + (ph * i / yTicks);
+        ctx.beginPath();
+        ctx.moveTo(m.left, y);
+        ctx.lineTo(m.left + pw, y);
+        ctx.stroke();
+
+        const value = (yMax - (yMax - yMin) * i / yTicks).toFixed(1);
+        ctx.textAlign = "right";
+        ctx.fillStyle = "#4b5563";
+        ctx.fillText(value, m.left - 10, y + 5);
+      }
+
+      ctx.strokeStyle = "#334155";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(m.left, m.top);
+      ctx.lineTo(m.left, m.top + ph);
+      ctx.lineTo(m.left + pw, m.top + ph);
+      ctx.stroke();
+
+      drawAxisArrows(m, pw, ph);
+
+      ctx.save();
+      ctx.translate(24, m.top + ph / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#111827";
+      ctx.font = "18px sans-serif";
+      ctx.fillText("Andel jordbær", 0, 0);
+      ctx.restore();
+
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#111827";
+      ctx.fillText("Trekk", m.left + pw / 2, h - 6);
+
+      function xToPx(x){ return m.left + ((x - xMin) / (xMax - xMin)) * pw; }
+      function yToPx(y){ return m.top + ((1 - y) / (1 - 0)) * ph; }
+
+      const sameLine = Math.abs(actualProb - guessProb) < 1e-9;
+      if (sameLine) drawCombinedDashedLine(actualProb, m, pw, yToPx);
+      else {
+        drawSolidLine(actualProb, "#8b5cf6", m, pw, yToPx);
+        drawSolidLine(guessProb, "#f97316", m, pw, yToPx);
+      }
+
+      const visible = history.filter(p => p.x >= xMin && p.x <= xMax);
+      if (visible.length > 0){
+        ctx.strokeStyle = "#ec4899";
+        ctx.lineWidth = 3;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        visible.forEach((p, i) => {
+          const px = xToPx(p.x);
+          const py = yToPx(p.y);
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        });
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = "#6b7280";
+        ctx.textAlign = "center";
+        ctx.font = "18px sans-serif";
+        ctx.fillText("Grafen vises her når du begynner å trekke bær.", m.left + pw / 2, m.top + ph / 2);
+      }
+    }
+
+    function canvasPos(evt){
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / rect.width;
+      const scaleY = canvas.height / rect.height;
+      return {
+        x: (evt.clientX - rect.left) * scaleX,
+        y: (evt.clientY - rect.top) * scaleY
+      };
+    }
+
+    function overArrow(pos){
+      if (!xArrowHandle) return false;
+      const dx = pos.x - xArrowHandle.x;
+      const dy = pos.y - xArrowHandle.y;
+      return Math.sqrt(dx*dx + dy*dy) <= xArrowHandle.r;
+    }
+
+    canvas.addEventListener("pointerdown", (evt) => {
+      const pos = canvasPos(evt);
+      if (overArrow(pos)) {
+        draggingXAxisArrow = true;
+        canvas.setPointerCapture(evt.pointerId);
+        setStatus("Dra i pilen mot venstre for å zoome inn på x-aksen, og mot høyre for å zoome ut.");
+      }
+    });
+
+    canvas.addEventListener("pointermove", (evt) => {
+      const pos = canvasPos(evt);
+      canvas.style.cursor = overArrow(pos) ? "ew-resize" : "default";
+
+      if (!draggingXAxisArrow || !plot) return;
+
+      const {m, pw} = plot;
+      const ratio = Math.max(0.02, Math.min(1.0, (pos.x - m.left) / pw));
+      const span = Math.max(2, fullXMax * ratio);
+
+      viewXMax = Math.max(viewXMin + 1, Math.round(viewXMin + span));
+      viewXMax = Math.min(fullXMax, viewXMax);
+
+      drawChart();
+    });
+
+    function stopArrowDrag(evt){
+      if (draggingXAxisArrow) {
+        draggingXAxisArrow = false;
+        try { canvas.releasePointerCapture(evt.pointerId); } catch(e) {}
+      }
+    }
+
+    canvas.addEventListener("pointerup", stopArrowDrag);
+    canvas.addEventListener("pointercancel", stopArrowDrag);
+
+    startBtn.addEventListener("click", startSimulation);
+    resetBtn.addEventListener("click", resetAll);
+    drawButtons.forEach(btn => btn.addEventListener("click", () => drawMany(Number(btn.dataset.draws))));
+    checkAnswerBtn.addEventListener("click", () => feedbackBox.classList.add("show"));
+
+    updateOutputs();
+    drawChart();
+  </script>
+</body>
+</html>
